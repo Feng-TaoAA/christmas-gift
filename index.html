@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#05040a">
+  <meta name="format-detection" content="telephone=no">
+  <title>Merry Christmas</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231a0818'/%3E%3Cpath d='M32 8l6 16 17 1-13 11 5 17-15-10-15 10 5-17L9 25l17-1z' fill='%23ff8fbe'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css?v=20261222e">
+</head>
+<body>
+<div id="app">
+  <!-- WebGL 粒子画布：圣诞树本体（十几万颗粒子，GPU 渲染；不支持时自动回退到 2D） -->
+  <canvas id="glfx" aria-hidden="true"></canvas>
+
+  <!-- 2D 画布：星空、雪、线条、树顶星、礼盒火花 -->
+  <canvas id="fx" aria-hidden="true"></canvas>
+
+  <!-- 散开态：独立的 3D 环形相册层（不参与树体粒子逻辑） -->
+  <div id="gallery" class="gallery" aria-hidden="true"></div>
+
+  <!-- 页面上的操作层：标题、提示、火漆信封开场 -->
+  <div id="stage-ui" class="stage-ui">
+    <div id="hud" class="hud" aria-hidden="true">
+      <div class="hud-title">Merry Christmas</div>
+      <div class="hud-hint">拖动旋转</div>
+    </div>
+
+    <!-- 火漆信封开场：一封只有光的信 -->
+    <div id="envStage" class="env-stage" aria-hidden="true">
+      <div class="env-atmosphere" aria-hidden="true">
+        <span class="env-moon"></span>
+      </div>
+      <button id="envBtn" class="env-btn" type="button" aria-label="轻触火漆，拆开给你的一封信">
+        <span class="env-shadow" aria-hidden="true"></span>
+        <span class="env-body" aria-hidden="true">
+          <span class="env-lining"></span>
+          <span class="env-card"></span>
+          <span class="env-pocket">
+            <span class="env-to">To 亲爱的菡</span>
+            <span class="env-stamp"><span class="env-stamp-star">✦</span></span>
+            <span class="env-postmark">2024.09.26</span>
+          </span>
+          <span class="env-flap"></span>
+          <span class="env-seal" id="envSeal">
+            <span class="seal-glow"></span>
+            <span class="seal-half left"></span>
+            <span class="seal-half right"></span>
+            <svg class="seal-cracks" viewBox="0 0 100 100" aria-hidden="true">
+              <path pathLength="1" d="M51 8 L46 24 L53 38 L47 52 L52 66 L49 82"/>
+              <path pathLength="1" d="M46 24 L32 20 M53 38 L67 32 M47 52 L33 58 M52 66 L64 72"/>
+            </svg>
+          </span>
+        </span>
+      </button>
+      <p class="env-hint">轻触火漆，拆开给你的一封信</p>
+      <canvas id="envFx" class="env-fx" aria-hidden="true"></canvas>
+    </div>
+
+    <!-- 树态 / 散开态切换按钮 -->
+    <button id="memoryBtn" class="memory-btn" type="button" aria-label="展开我们的故事">
+      <span id="memoryBtnLabel">展开我们的故事</span>
+    </button>
+    <button id="backTreeBtn" class="back-tree-btn" type="button" aria-label="回到圣诞树">回到圣诞树</button>
+
+  </div>
+
+  <!-- 时间星图：一屏，上半屏星图 + 下半屏节点卡片 -->
+  <section id="starPage" class="star-page" aria-hidden="true" aria-label="我们的时间星图">
+    <canvas id="starCanvas" class="star-canvas" aria-hidden="true"></canvas>
+    <svg id="starBridge" class="star-bridge" aria-hidden="true">
+      <path id="starBridgeGlow" class="bridge-glow"></path>
+      <path id="starBridgeLine" class="bridge-line"></path>
+    </svg>
+    <div class="star-ui">
+      <header class="star-head">
+        <button id="starBack" class="star-back" type="button">‹ 返回相册</button>
+        <div class="star-heading-wrap">
+          <p class="star-kicker">OUR CONSTELLATION</p>
+          <h2 class="star-heading">我们的星图</h2>
+        </div>
+      </header>
+      <div class="star-map" id="starMap" aria-label="时间节点">
+        <div id="starNodes" class="star-nodes"></div>
+      </div>
+      <article class="star-card" id="starCard">
+        <div class="star-photo">
+          <img id="starImg" alt="" draggable="false">
+        </div>
+        <div class="star-meta">
+          <p class="star-date" id="starDate"></p>
+          <h3 class="star-title" id="starTitle"></h3>
+          <p class="star-text" id="starText"></p>
+        </div>
+      </article>
+      <footer class="star-footer">
+        <div class="star-dots" id="starDots" aria-label="节点进度"></div>
+        <div class="star-actions">
+          <button id="starPrev" class="star-prev" type="button" aria-label="上一颗星">‹</button>
+          <button id="starNext" class="star-next" type="button">下一颗星</button>
+        </div>
+      </footer>
+    </div>
+  </section>
+
+  <!-- 最后一页：信封 + 信纸 -->
+  <section id="letterPage" class="letter-page" aria-hidden="true" aria-label="给你的一封信">
+    <div class="letter-bg" aria-hidden="true"></div>
+    <div class="letter-stage">
+      <button id="letterEnvelope" class="letter-envelope" type="button" aria-label="打开信">
+        <span class="le-shadow"></span>
+        <span class="le-back"></span>
+        <span class="le-paper-edge"></span>
+        <span class="le-front"></span>
+        <span class="le-flap"></span>
+        <span class="le-seal">♥</span>
+        <span class="le-to" id="letterTo">To 亲爱的你</span>
+        <span class="le-hint">轻点拆开</span>
+      </button>
+      <article id="letterPaper" class="letter-paper" aria-hidden="true">
+        <div class="lp-inner">
+          <p id="letterGreeting" class="lp-greeting"></p>
+          <div id="letterBody" class="lp-body"></div>
+          <p id="letterClosing" class="lp-closing"></p>
+          <p id="letterSign" class="lp-sign"></p>
+        </div>
+      </article>
+    </div>
+    <button id="letterTreeBtn" class="letter-tree-btn" type="button">回到圣诞树</button>
+  </section>
+
+  <!-- 暗号页：滚轮选择我们认识的日期 -->
+  <section id="gate" class="gate" aria-label="暗号">
+    <div class="gate-inner">
+      <p class="gate-kicker">MERRY CHRISTMAS</p>
+      <h1 class="gate-title">先对上暗号</h1>
+      <p class="gate-sub">我们认识的那一天</p>
+      <div class="wheels-shell">
+        <div id="wheels" class="wheels"></div>
+      </div>
+      <button id="gateConfirm" class="gate-confirm" type="button">确认</button>
+      <p id="gateHint" class="gate-hint" role="status" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <!-- 照片大图查看 -->
+  <div id="viewer" class="viewer" aria-hidden="true" role="dialog" aria-modal="true" aria-label="照片查看">
+    <div class="viewer-backdrop" id="viewerBackdrop"></div>
+    <div class="viewer-inner">
+      <figure class="viewer-card" id="viewerCard">
+        <img id="viewerImg" alt="" draggable="false">
+      </figure>
+      <div class="viewer-bar">
+        <button id="viewerPrev" class="viewer-nav" type="button" aria-label="上一张">‹</button>
+        <span id="viewerCount" class="viewer-count"></span>
+        <button id="viewerNext" class="viewer-nav" type="button" aria-label="下一张">›</button>
+      </div>
+    </div>
+    <button id="viewerClose" class="viewer-close" type="button" aria-label="关闭">×</button>
+  </div>
+
+  <!-- 照片从树上挂件飞向屏幕中央的过渡层 -->
+  <div id="flyCard" class="fly-card" aria-hidden="true">
+    <img id="flyImg" alt="" draggable="false">
+  </div>
+
+  <!-- 用来读取 iOS 安全区数值 -->
+  <div id="safe-probe" aria-hidden="true"></div>
+</div>
+
+<audio id="bgm" src="assets/music/christmas.mp3?v=20261222e" preload="auto" playsinline></audio>
+<noscript>这个页面需要开启 JavaScript 才能查看。</noscript>
+
+<script src="config.js?v=20261222e"></script>
+<script src="js/gate.js?v=20261222e"></script>
+<script src="js/viewer.js?v=20261222e"></script>
+<script src="js/gl-renderer.js?v=20261222e"></script>
+<script src="js/gallery.js?v=20261222e"></script>
+<script src="js/envelope.js?v=20261222e"></script>
+<script src="js/starmap.js?v=20261222e"></script>
+<script src="js/letter.js?v=20261222e"></script>
+<script src="js/scene.js?v=20261222e"></script>
+<script src="js/main.js?v=20261222e"></script>
+</body>
+</html>
